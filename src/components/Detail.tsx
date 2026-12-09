@@ -10,7 +10,7 @@ import {
   withGaps,
   type NodeData,
 } from "../domain/nodes";
-import { bytes, cycle, duration, expiry, money, pct, rate } from "../domain/format";
+import { bytes, cycle, duration, expiry, money, pct, rate, trafficBytes } from "../domain/format";
 import { latencyComparison } from "../domain/latency";
 import { useHidden } from "../hooks";
 import { Meter, nodeState, statusLabels } from "./NodeRow";
@@ -93,6 +93,8 @@ export default function Detail({
     mem = m?.mem_total ?? n.mem_total,
     disk = m?.disk_total ?? n.disk_total,
     usage = monthUsage(n),
+    usageText = trafficBytes(usage, n.traffic_base),
+    limitText = trafficBytes(n.traffic_limit, n.traffic_base),
     usagePercent = pct(usage ?? undefined, n.traffic_limit),
     live = state === "online" ? m : null;
   const vitals = [live?.cpu ?? null, live ? pct(live.mem_used, live.mem_total) : null, live ? pct(live.disk_used, live.disk_total) : null];
@@ -159,16 +161,16 @@ export default function Detail({
           <span className="chapter-mark" aria-hidden="true">弐</span>用量与账期 <span>WATERLINE</span>
         </h3>
         <div className="usage-waterline" data-pond-avoid>
-          <div className="usage-amount"><div><span>本期计费用量</span><strong>{bytes(usage)}</strong></div><div><span>占用额度</span><strong>{usagePercent === null ? "—" : usagePercent.toFixed(1) + "%"}</strong></div></div>
-          <div className="tide-scale" aria-label={`本期已用 ${bytes(usage)}，额度 ${bytes(n.traffic_limit)}`}>
+          <div className="usage-amount"><div><span>本期计费用量</span><strong>{usageText}</strong></div><div><span>占用额度</span><strong>{usagePercent === null ? "—" : usagePercent.toFixed(1) + "%"}</strong></div></div>
+          <div className="tide-scale" aria-label={`本期已用 ${usageText}，额度 ${limitText}`}>
             <div className="tide-marks" aria-hidden="true">{"┊".repeat(50)}</div>
             <div className="tide-glyphs" aria-hidden="true">{"∿ · ".repeat(18)}</div>
             {usagePercent !== null && <div className="tide-fill" style={{ width: `${Math.min(100, Math.max(0, usagePercent))}%` }} aria-hidden="true">{"∿∿∿".repeat(25)}</div>}
           </div>
-          <div className="tide-labels"><span>0</span><span>额度 {bytes(n.traffic_limit)}</span></div>
+          <div className="tide-labels"><span>0</span><span>额度 {limitText}</span></div>
           <div className="traffic-ledger">
-            <div><span>↓ 入流 · 本期下载</span><strong>{bytes(n.month_rx)}</strong><small>累计 {bytes(n.total_rx)}</small></div>
-            <div><span>↑ 出流 · 本期上传</span><strong>{bytes(n.month_tx)}</strong><small>累计 {bytes(n.total_tx)}</small></div>
+            <div><span>↓ 入流 · 本期下载</span><strong>{trafficBytes(n.month_rx, n.traffic_base)}</strong><small>累计 {trafficBytes(n.total_rx, n.traffic_base)}</small></div>
+            <div><span>↑ 出流 · 本期上传</span><strong>{trafficBytes(n.month_tx, n.traffic_base)}</strong><small>累计 {trafficBytes(n.total_tx, n.traffic_base)}</small></div>
           </div>
           <div className="billing-note"><span>账期</span><strong>{money(n.price, n.currency)}</strong><span>/ {cycle(n.billing_cycle)}</span></div>
         </div>

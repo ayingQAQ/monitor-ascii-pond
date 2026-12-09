@@ -38,6 +38,7 @@ export type NodeData = {
   currency: string;
   billing_cycle: string;
   traffic_mode: string;
+  traffic_base?: 1000 | 1024;
   traffic_limit?: number;
   total_rx?: number;
   total_tx?: number;
@@ -150,6 +151,8 @@ export function normalizeNodes(input: unknown): NodeData[] {
         node[k] = typeof raw[k] === "string" ? raw[k] : "";
       node.name ||= `节点 ${node.id}`;
       for (const k of numbers) if (finite(raw[k])) node[k] = raw[k];
+      if (raw.traffic_base === 1000 || raw.traffic_base === 1024)
+        node.traffic_base = raw.traffic_base;
       for (const k of ["expires_in", "last_seen_ago"] as const) {
         if (
           raw[k] === null ||

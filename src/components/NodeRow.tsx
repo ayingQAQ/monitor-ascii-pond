@@ -1,7 +1,7 @@
 import { memo, type MouseEvent } from "react";
 import type { NodeData } from "../domain/nodes";
 import { expiryDays, monthUsage, seenAgo } from "../domain/nodes";
-import { bytes, duration, expiry, pct, rate } from "../domain/format";
+import { duration, expiry, pct, rate, trafficBytes } from "../domain/format";
 import { Watermark } from "./Watermark";
 export function nodeState(n: NodeData) {
   return !n.online
@@ -114,7 +114,7 @@ export const NodeRow = memo(function NodeRow({
             {state === "offline" ? (
               <span>离线 {duration(seenAgo(n))}</span>
             ) : (
-              <span>本期 {bytes(usage)}{n.traffic_limit ? ` / ${bytes(n.traffic_limit)}` : ""}</span>
+              <span>本期 {trafficBytes(usage, n.traffic_base)}{n.traffic_limit ? ` / ${trafficBytes(n.traffic_limit, n.traffic_base)}` : ""}</span>
             )}
             {showExpiry && (
               <span className={(expiryDays(n) ?? 99) < 7 ? "due" : ""}>

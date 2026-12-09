@@ -2,11 +2,15 @@ const byteUnits = ["B", "KB", "MB", "GB", "TB", "PB"];
 const wholeBytes = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 const scaledBytes = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
 
-export function bytes(n?: number | null): string {
+function formatBytes(n: number | null | undefined, base: 1000 | 1024): string {
   if (n == null || !Number.isFinite(n) || n < 0) return "—";
-  const i = n < 1 ? 0 : Math.min(5, Math.floor(Math.log(n) / Math.log(1024)));
-  return `${(i ? scaledBytes : wholeBytes).format(n / 1024 ** i)} ${byteUnits[i]}`;
+  let i = 0;
+  while (i < byteUnits.length - 1 && n >= base ** (i + 1)) i++;
+  return `${(i ? scaledBytes : wholeBytes).format(n / base ** i)} ${byteUnits[i]}`;
 }
+export const bytes = (n?: number | null) => formatBytes(n, 1024);
+export const trafficBytes = (n: number | null | undefined, base: 1000 | 1024 = 1024) =>
+  formatBytes(n, base);
 export const rate = (n?: number | null) => (n == null ? "—" : `${bytes(n)}/s`);
 export const pct = (used?: number, total?: number) =>
   used == null || total == null || total <= 0 ? null : (used / total) * 100;
