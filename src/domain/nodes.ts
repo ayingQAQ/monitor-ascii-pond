@@ -1,11 +1,11 @@
 export type Metrics = {
-  cpu: number;
-  mem_used: number;
-  mem_total: number;
-  disk_used: number;
-  disk_total: number;
-  net_rx: number;
-  net_tx: number;
+  cpu?: number;
+  mem_used?: number;
+  mem_total?: number;
+  disk_used?: number;
+  disk_total?: number;
+  net_rx?: number;
+  net_tx?: number;
   uptime?: number;
   swap_used?: number;
   swap_total?: number;
@@ -42,6 +42,8 @@ export type NodeData = {
   traffic_limit?: number;
   total_rx?: number;
   total_tx?: number;
+  day_rx?: number;
+  day_tx?: number;
   month_rx?: number;
   month_tx?: number;
   month_used?: number;
@@ -81,6 +83,8 @@ const numbers = [
   "traffic_limit",
   "total_rx",
   "total_tx",
+  "day_rx",
+  "day_tx",
   "month_rx",
   "month_tx",
   "month_used",
@@ -113,7 +117,7 @@ export function normalizeNodes(input: unknown): NodeData[] {
           "net_tx",
         ].every((k) => finite(m[k]));
       let metrics: Metrics | null = null;
-      if (good && record(m)) {
+      if (record(m)) {
         metrics = Object.fromEntries(
           [
             "cpu",
@@ -189,7 +193,10 @@ export const filterNodes = (nodes: NodeData[], f: Filters) =>
   );
 export function summaryOf(nodes: NodeData[]) {
   const online = nodes.filter((n) => n.online);
-  const reported = online.filter((n) => n.metrics !== null);
+  const downloads = online.map((n) => n.metrics?.net_rx).filter(finite);
+  const uploads = online.map((n) => n.metrics?.net_tx).filter(finite);
+  const sumRates = (values: number[]) =>
+    online.length && !values.length ? null : values.reduce((sum, value) => sum + value, 0);
   const sumKnown = (values: (number | undefined)[]) =>
     values.length === 0
       ? 0
@@ -197,11 +204,13 @@ export function summaryOf(nodes: NodeData[]) {
         ? values.reduce<number>((a, b) => a + b!, 0)
         : null;
   return {
-    online: nodes.filter((n) => n.online).length,
+    online: online.length,
     total: nodes.length,
-    rx: online.length && !reported.length ? null : sumKnown(reported.map((n) => n.metrics?.net_rx)),
-    tx: online.length && !reported.length ? null : sumKnown(reported.map((n) => n.metrics?.net_tx)),
-    missing: online.length - reported.length,
+    rx: sumRates(downloads),
+    tx: sumRates(uploads),
+    missingRx: online.length - downloads.length,
+    missingTx: online.length - uploads.length,
+    missing: online.filter((n) => n.metrics?.net_rx == null || n.metrics?.net_tx == null).length,
     monthRx: sumKnown(nodes.map((n) => n.month_rx)),
     monthTx: sumKnown(nodes.map((n) => n.month_tx)),
   };

@@ -8,12 +8,18 @@ export function latencyComparison(data: History | null) {
   // The shared rows define the axis/tooltip times; each line retains its own
   // samples and gaps so probes with different intervals do not break each other.
   const timestamps = new Map<number, LatencyRow>();
-  const ids = [...new Set(data?.ping.map((p) => p.task_id) ?? [])];
+  const grouped = new Map<number, History["ping"]>();
+  for (const point of data?.ping ?? []) {
+    const group = grouped.get(point.task_id);
+    if (group) group.push(point);
+    else grouped.set(point.task_id, [point]);
+  }
+  const ids = [...grouped.keys()];
   const series = ids.map((id, index) => {
     const key = `probe_${id}`;
-    const points = (data?.ping.filter((p) => p.task_id === id) ?? [])
-      .slice()
-      .sort((a, b) => a.ts - b.ts);
+    const points = grouped.get(id)!.sort((a, b) => a.ts - b.ts);
+    // Hub omits zero-loss entries from its window map. Older responses may omit the map.
+    const loss = data?.loss[id] ?? (data?.hasWindowLoss && points.every((p) => p.latency !== null && !p.loss) ? 0 : undefined);
     const rows = withGaps(points, data?.step).map((p) => {
       const row: LatencyRow = {
         ts: p.ts,
@@ -31,9 +37,9 @@ export function latencyComparison(data: History | null) {
       data: rows,
       range: [`${key}_low`, `${key}_high`] as [string, string],
       description:
-        data?.loss[id] === undefined
+        loss === undefined
           ? "窗口丢包 —"
-          : `窗口丢包 ${data.loss[id].toLocaleString("zh-CN", { maximumFractionDigits: 2 })}%`,
+          : `窗口丢包 ${loss.toLocaleString("zh-CN", { maximumFractionDigits: 2 })}%`,
       allLost: points.length > 0 && points.every((p) => p.latency === null),
     };
   });

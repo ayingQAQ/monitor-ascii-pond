@@ -1,9 +1,18 @@
 import manifest from "../../theme.json";
 import { parseConfig } from "../config/settings";
-import { normalizeNodes, record, finite } from "../domain/nodes";
+import { normalizeNodes, record, finite, type NodeData } from "../domain/nodes";
 import { api, ApiError, parseHistory } from "./api";
 import { createLiveClient } from "./live";
 import type { Source, Snapshot } from "./types";
+// Normalized snapshots contain only primitives, metrics and the three load samples.
+function unchanged(a: NodeData, b: NodeData) {
+  const keys = Object.keys(a) as (keyof NodeData)[];
+  if (keys.length !== Object.keys(b).length) return false;
+  return keys.every((key) => key === "metrics"
+    ? JSON.stringify(a.metrics) === JSON.stringify(b.metrics)
+    : a[key] === b[key]);
+}
+
 export const source: Source = {
   demo: false,
   async loadSite(signal) {
@@ -47,9 +56,15 @@ export const source: Source = {
         return d.nodes;
       },
       onNodes: (nodes) => {
+        const previous = current.nodes;
+        const next = normalizeNodes(nodes).map((node, index) => {
+          const old = previous?.[index];
+          return old && unchanged(old, node) ? old : node;
+        });
         current = {
           ...current,
-          nodes: normalizeNodes(nodes),
+          updatedAt: Date.now(),
+          nodes: next,
           error: "",
           closed: false,
         };

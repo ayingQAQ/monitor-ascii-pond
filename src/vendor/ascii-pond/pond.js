@@ -755,24 +755,51 @@ export function mount(target, options = {}) {
     } else clearInk();
     o.onFrame?.(instance);
   }
-  // Coalesced layout work: only visible marked groups are walked; no periodic scan.
+  let structureDirty = true, sleeping = false;
+  let habitatElement = null, stones = [], dimElements = [];
+  const candidates = new Set();
+  const visibility = typeof IntersectionObserver === "function"
+    ? new IntersectionObserver(entries => {
+        if (disposed) return;
+        for (const entry of entries) {
+          if (entry.isIntersecting && observed.has(entry.target)) candidates.add(entry.target);
+          else candidates.delete(entry.target);
+        }
+        requestMeasure();
+      }, { rootMargin: "100px" })
+    : null;
+
+  function syncElements() {
+    structureDirty = false;
+    const elements = o.avoid ? [...root.querySelectorAll(o.avoid)] : [];
+    habitatElement = root.querySelector('[data-pond-habitat]');
+    dimElements = [...root.querySelectorAll('[data-pond-dim]')];
+    stones = [...root.querySelectorAll('[data-pond-collider]')];
+    const current = new Set([...elements, ...dimElements, ...stones, ...(habitatElement ? [habitatElement] : [])]);
+    for (const el of observed) {
+      if (current.has(el)) continue;
+      layoutObserver.unobserve(el);
+      visibility?.unobserve(el);
+      candidates.delete(el);
+    }
+    for (const el of current) if (!observed.has(el)) layoutObserver.observe(el);
+    for (const el of elements) {
+      if (observed.has(el)) continue;
+      candidates.add(el);
+      visibility?.observe(el);
+    }
+    observed = current;
+  }
   function measure() {
     if (disposed || !renderer.cols) return;
     dirty = false;
     const origin = canvas.getBoundingClientRect();
     const toLocalBox = b => ({ left:b.left-origin.left, top:b.top-origin.top, right:b.right-origin.left, bottom:b.bottom-origin.top });
-    const elements = o.avoid ? [...root.querySelectorAll(o.avoid)] : [];
-    const habitatElement = root.querySelector('[data-pond-habitat]');
+    if (structureDirty) syncElements();
     const ambient = habitatElement?.dataset.pondScene === 'ambient';
     pond.overflow = habitatElement?.dataset.pondOverflow === 'visible';
-    const dimElements = [...root.querySelectorAll('[data-pond-dim]')];
-    const stones = [...root.querySelectorAll('[data-pond-collider]')];
-    const current = new Set([...elements, ...dimElements, ...stones, ...(habitatElement ? [habitatElement] : [])]);
-    for (const el of observed) if (!current.has(el)) layoutObserver.unobserve(el);
-    for (const el of current) if (!observed.has(el)) layoutObserver.observe(el);
-    observed = current;
     const blocks = [], text = [], visibleText = new Set(), range = document.createRange();
-    for (const el of elements) {
+    for (const el of candidates) {
       const rect = el.getBoundingClientRect();
       if (!inView(rect, origin) || getComputedStyle(el).visibility === "hidden") continue;
       blocks.push(toLocalBox(rect));
@@ -886,11 +913,20 @@ export function mount(target, options = {}) {
   function requestMeasure() {
     if (disposed) return;
     dirty = true;
+    if (sleeping && !paused && !document.hidden) {
+      sleeping = false;
+      last = performance.now();
+      lastPaint = last - 1000 / fps;
+      frameId = requestAnimationFrame(frame);
+    }
     if (!paused || measureId || document.hidden) return;
     measureId = requestAnimationFrame(() => { measureId = 0; if (!disposed && !document.hidden) { measure(); paint(); } });
   }
   const layoutObserver = new ResizeObserver(requestMeasure);
-  const mutations = new MutationObserver(requestMeasure);
+  const mutations = new MutationObserver(() => {
+    structureDirty = true;
+    requestMeasure();
+  });
   mutations.observe(root instanceof Document ? root.documentElement : root, { childList:true, subtree:true });
   function resize() {
     if (disposed) return;
@@ -946,6 +982,7 @@ export function mount(target, options = {}) {
       clearInk(); themeMode=isLight?"light":"dark";
       if(at&&!paused&&!reducedMotion.matches) {
         renderer.startReveal(at.x,at.y,isLight?themes.light:themes.dark);
+        if (sleeping) requestMeasure();
         measure();
         // Cover the old palette immediately, before React applies the target DOM colours.
         paint();
@@ -963,14 +1000,14 @@ export function mount(target, options = {}) {
     },
     resume(){
       if(disposed||!paused)return;
-      paused=false;last=performance.now();lastPaint=last-1000/fps;acc=wakeAcc=0;dirty=true;
+      sleeping=false;paused=false;last=performance.now();lastPaint=last-1000/fps;acc=wakeAcc=0;dirty=true;
       cancelAnimationFrame(measureId);measureId=0;
       frameId=requestAnimationFrame(frame);
     },
     destroy(){
       if(disposed)return;
       instance.pause();disposed=true;
-      observer.disconnect();layoutObserver.disconnect();mutations.disconnect();observed.clear();
+      observer.disconnect();layoutObserver.disconnect();mutations.disconnect();visibility?.disconnect();candidates.clear();observed.clear();
       removeEventListener("pointerdown",onDown);removeEventListener("pointermove",onMove);removeEventListener("pointercancel",cancelGesture);
       removeEventListener("click",onClick);removeEventListener("blur",calm);removeEventListener("scroll",onScroll,true);
       removeEventListener("pond-layout",requestMeasure);removeEventListener("resize",resize);
@@ -993,6 +1030,12 @@ export function mount(target, options = {}) {
     let edge = 0;
     if (pond.overflow) for (const c of pond.creatures) edge = Math.max(edge, c.length * .5);
     const visible = !habitat || (habitat.right > -edge && habitat.left < pond.width + edge && habitat.bottom > -edge && habitat.top < pond.height + edge && habitat.right > habitat.left && habitat.bottom > habitat.top);
+    if (!visible && !renderer.reveal) {
+      acc = wakeAcc = 0;
+      sleeping = true;
+      paint();
+      return;
+    }
     acc = visible ? acc + dt * o.speed : 0;
     let steps=0;
     while(acc>=STEP&&steps<MAX_STEPS){pond.step(STEP);acc-=STEP;steps++;}

@@ -13,6 +13,7 @@ export type Snapshot = {
   state: Connection;
   error: string;
   closed: boolean;
+  updatedAt?: number;
 };
 export type Source = {
   demo: boolean;

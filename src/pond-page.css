@@ -1511,3 +1511,21 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .home-compact .summary strong { font-size: clamp(16px, 4.4vw, 19px); }
   .home-compact .roster-column { padding-top: 16px; }
 }
+.chart-probe { text-align: left; color: var(--muted); }
+.chart-probe[aria-pressed="false"] { opacity: .55; text-decoration: line-through; }
+.chart-probe:is(:hover,:focus-visible) { color: var(--fg); text-decoration: underline; }
+@media (max-width: 639px) {
+  .node-heading .node-name, .ledger-identity h2, .node-meta > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  .node-meta { flex-wrap: wrap; }
+  .traffic-line > .node-network > span, .summary strong, .usage-amount strong, .traffic-ledger strong {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    min-width: 0;
+  }
+  .node-heading { align-items: baseline; }
+  .node-status { flex-shrink: 0; }
+}

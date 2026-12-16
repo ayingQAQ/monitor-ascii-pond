@@ -7,6 +7,8 @@ type Series = {
   dashed?: boolean;
   data?: object[];
   description?: string;
+  muted?: boolean;
+  dimmed?: boolean;
 };
 export type ChartProps = {
   title: string;
@@ -24,6 +26,13 @@ function loadPlot() {
 }
 
 export function Chart(props: ChartProps) {
+  const [hidden, setHidden] = useState<string[]>([]);
+  const [highlight, setHighlight] = useState<string | null>(null);
+  const plotted = props.series.map((s) => ({
+    ...s,
+    muted: hidden.includes(s.key),
+    dimmed: highlight !== null && highlight !== s.key && !hidden.includes(highlight),
+  }));
   const canvas = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(false),
     [Plot, setPlot] = useState<PlotModule["default"] | null>(null),
@@ -63,16 +72,28 @@ export function Chart(props: ChartProps) {
         <h4>{props.title}</h4>
         <div className="chart-legend">
           {props.series.map((s) => (
-            <span key={s.key} className={s.description ? "chart-probe" : undefined}>
+            s.description ? (
+              <button key={s.key} className="chart-probe" type="button"
+                aria-pressed={!hidden.includes(s.key)}
+                onClick={() => setHidden((keys) => keys.includes(s.key)
+                  ? keys.filter((key) => key !== s.key) : [...keys, s.key])}
+                onMouseEnter={() => setHighlight(s.key)}
+                onMouseLeave={() => setHighlight(null)}
+                onFocus={() => setHighlight(s.key)}
+                onBlur={() => setHighlight(null)}>
+                <i style={{ borderColor: s.color }} />
+                <span className="chart-series-name">{s.name}</span>
+                <small>{s.description}</small>
+              </button>
+            ) : <span key={s.key}>
               <i style={{ borderColor: s.color, borderTopStyle: s.dashed ? "dashed" : "solid" }} />
               <span className="chart-series-name">{s.name}</span>
-              {s.description && <small>{s.description}</small>}
             </span>
           ))}
         </div>
       </div>
       <div className="chart-canvas" ref={canvas} data-pond-dim aria-busy={near && !Plot && !failed}>
-        {Plot ? <Plot {...props} /> : near ? (
+        {Plot ? <Plot {...props} series={plotted} /> : near ? (
           <div className="chart-placeholder" role="status">
             {failed ? <><span>曲线暂时无法加载。</span><button onClick={() => setAttempt((n) => n + 1)}>重试 ↻</button></> : "正在展开曲线…"}
           </div>

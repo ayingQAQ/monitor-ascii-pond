@@ -173,7 +173,7 @@ export default function App() {
       .filter(Boolean)
       .join(" · ");
   }, [selected?.name, site?.site_name]);
-  const open = (id: number, e: MouseEvent<HTMLAnchorElement>) => {
+  const open = useCallback((id: number, e: MouseEvent<HTMLAnchorElement>) => {
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
       return;
     e.preventDefault();
@@ -185,7 +185,7 @@ export default function App() {
       history.pushState({ pondDetail: true }, "", "/node/" + id);
     else history.replaceState(history.state, "", "/node/" + id);
     setRoute(id);
-  };
+  }, [route]);
   const close = () => {
     if (history.state?.pondDetail) history.back();
     else {
@@ -196,7 +196,7 @@ export default function App() {
   const toggleTheme = (e: MouseEvent<HTMLButtonElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     setOrigin({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
-    const next = theme === "light" ? "dark" : "light";
+    const next = e.shiftKey || e.type === "contextmenu" ? "auto" : theme === "light" ? "dark" : "light";
     setPreference(next);
     savePreference("mode", next);
   };
@@ -272,8 +272,12 @@ export default function App() {
             <button
               className="icon-button theme-toggle"
               onClick={toggleTheme}
+              onContextMenu={(event) => {
+                event.preventDefault();
+                toggleTheme(event);
+              }}
               aria-label="切换深浅色"
-              title={theme === "light" ? "切换暖黑" : "切换纸白"}
+              title={`${choice === "auto" ? "跟随系统 · " : ""}切换深浅色，右键或 Shift + 点击跟随系统`}
             >
               <span aria-hidden="true" data-pond-ink>{theme === "light" ? "◐" : "◑"}</span>
             </button>
@@ -324,11 +328,11 @@ export default function App() {
               </strong>
             </div>
             <div>
-              <span>↓ 下载{summary.missing > 0 ? " · 已上报合计" : ""}</span>
+              <span>↓ 下载{summary.missingRx > 0 && summary.rx !== null ? " · 已上报合计" : ""}</span>
               <strong data-pond-ink>{nodes ? rate(summary.rx) : "—"}</strong>
             </div>
             <div>
-              <span>↑ 上传{summary.missing > 0 ? " · 已上报合计" : ""}</span>
+              <span>↑ 上传{summary.missingTx > 0 && summary.tx !== null ? " · 已上报合计" : ""}</span>
               <strong data-pond-ink>{nodes ? rate(summary.tx) : "—"}</strong>
             </div>
           </div>
@@ -407,6 +411,9 @@ export default function App() {
                       data-pond-avoid
                     >
                       {snapshot.error}
+                      {snapshot.updatedAt && (
+                        <span> · 上次更新 {new Date(snapshot.updatedAt).toLocaleTimeString("zh-CN")}</span>
+                      )}
                     </p>
                   )}
                   {shown.length ? (

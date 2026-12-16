@@ -50,7 +50,7 @@ export const NodeRow = memo(function NodeRow({
   onOpen: (id: number, e: MouseEvent<HTMLAnchorElement>) => void;
 }) {
   const state = nodeState(n),
-    m = state === "online" ? n.metrics : null,
+    m = n.online ? n.metrics : null,
     usage = monthUsage(n);
   return (
     <a

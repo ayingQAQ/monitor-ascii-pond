@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Chart } from "./Chart";
 import { source } from "@source";
 import type { History } from "../data/api";
@@ -40,54 +40,6 @@ export default function Detail({
   historyDays?: number;
   showExpiry: boolean;
 }) {
-  const [tab, setTab] = useState<"metrics" | "ping">("metrics"),
-    [hours, setHours] = useState(6),
-    [width, setWidth] = useState(360),
-    [attempt, setAttempt] = useState(0);
-  const [history, setHistory] = useState<History | null>(null),
-    [error, setError] = useState(""),
-    [loading, setLoading] = useState(true);
-  const hidden = useHidden(),
-    container = useRef<HTMLDivElement>(null);
-  const windows = historyWindows(historyDays),
-    range = windows.includes(hours) ? hours : windows[0];
-  useEffect(() => {
-    const el = container.current;
-    if (!el) return;
-    const observer = new ResizeObserver(([entry]) => {
-      const size = Math.round(entry.contentRect.width / 60) * 60;
-      setWidth(Math.max(60, size));
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-  useEffect(() => {
-    if (hidden) return;
-    const controller = new AbortController();
-    setHistory(null);
-    setError("");
-    setLoading(true);
-    source
-      .history(n.id, range, width, tab, controller.signal)
-      .then((v) => {
-        if (!controller.signal.aborted) setHistory(v);
-      })
-      .catch((e) => {
-        if (!controller.signal.aborted) setError(e.message);
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
-    return () => controller.abort();
-  }, [n.id, range, width, tab, hidden, attempt]);
-  useEffect(() => {
-    dispatchEvent(new Event("pond-layout"));
-  }, [history, tab, error]);
-  const resourceRows = useMemo(
-    () => withGaps(history?.metrics ?? [], history?.step),
-    [history],
-  );
-  const latency = useMemo(() => latencyComparison(history), [history]);
   const state = nodeState(n),
     m = n.metrics,
     mem = m?.mem_total ?? n.mem_total,
@@ -96,10 +48,10 @@ export default function Detail({
     usageText = trafficBytes(usage, n.traffic_base),
     limitText = trafficBytes(n.traffic_limit, n.traffic_base),
     usagePercent = pct(usage ?? undefined, n.traffic_limit),
-    live = state === "online" ? m : null;
+    live = n.online ? m : null;
   const vitals = [live?.cpu ?? null, live ? pct(live.mem_used, live.mem_total) : null, live ? pct(live.disk_used, live.disk_total) : null];
   return (
-    <div className="detail-content" ref={container}>
+    <div className="detail-content">
       <div className="detail-title">
         <div className="ledger-overline" data-pond-avoid><span>池畔观测手札</span><span>NO. {String(n.id).padStart(2, "0")}</span></div>
         <div className="ledger-identity">
@@ -143,6 +95,8 @@ export default function Detail({
             ["内核", n.kernel],
             ["交换空间", bytes(m?.swap_total ?? n.swap_total)],
             ["探针版本", n.agent_version],
+            ["TCP / UDP", [live?.tcp ?? "—", live?.udp ?? "—"].join(" / ")],
+            ["进程数", String(live?.procs ?? "—")],
             [
               n.online ? "运行时间" : "离线时间",
               duration(n.online ? m?.uptime : seenAgo(n)),
@@ -176,6 +130,8 @@ export default function Detail({
         </div>
         <Facts
           rows={[
+            ["今日下载", trafficBytes(n.day_rx, n.traffic_base)],
+            ["今日上传", trafficBytes(n.day_tx, n.traffic_base)],
             [
               "流量计费",
               (
@@ -205,7 +161,74 @@ export default function Detail({
           ]}
         />
       </section>
-      <section className="detail-section history-section" aria-busy={loading}>
+      <HistorySection id={n.id} historyDays={historyDays} />
+      <p className="detail-end" data-pond-avoid>
+        · 观测至此，水面如常 ·
+      </p>
+    </div>
+  );
+}
+
+const HistorySection = memo(function HistorySection({ id, historyDays }: { id: number; historyDays?: number }) {
+  const [tab, setTab] = useState<"metrics" | "ping">("metrics"),
+    [hours, setHours] = useState(6),
+    [width, setWidth] = useState(0),
+    [attempt, setAttempt] = useState(0);
+  const [snapshot, setSnapshot] = useState<{ query: string; data: History } | null>(null),
+    [error, setError] = useState(""),
+    [loading, setLoading] = useState(true);
+  const hidden = useHidden(),
+    container = useRef<HTMLElement>(null);
+  const windows = historyWindows(historyDays),
+    range = windows.includes(hours) ? hours : windows[0];
+  const query = [id, range, tab].join(":");
+  const history = snapshot?.query === query ? snapshot.data : null;
+  useEffect(() => {
+    const el = container.current;
+    if (!el) return;
+    const observer = new ResizeObserver(([entry]) => {
+      const size = Math.round(entry.contentRect.width / 60) * 60;
+      setWidth(Math.max(60, size));
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  useEffect(() => {
+    if (hidden || !width) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    let timer: ReturnType<typeof setTimeout>;
+    setError("");
+    setLoading(true);
+    async function refresh() {
+      try {
+        const result = await source.history(id, range, width, tab, signal);
+        if (signal.aborted) return;
+        setSnapshot({ query, data: result });
+        setError("");
+      } catch (e) {
+        if (signal.aborted) return;
+        setError(e instanceof Error ? e.message : "历史数据加载失败");
+      }
+      setLoading(false);
+      timer = setTimeout(refresh, 60_000);
+    }
+    void refresh();
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [id, range, width, tab, hidden, attempt, query]);
+  useEffect(() => {
+    dispatchEvent(new Event("pond-layout"));
+  }, [history, tab, error]);
+  const resourceRows = useMemo(
+    () => withGaps(history?.metrics ?? [], history?.step),
+    [history],
+  );
+  const latency = useMemo(() => latencyComparison(history), [history]);
+  return (
+    <section ref={container} className="detail-section history-section" aria-busy={loading}>
         <h3 data-pond-avoid>
           <span className="chapter-mark" aria-hidden="true">参</span>
           {tab === "metrics" ? "资源历史" : "延迟历史"}{" "}
@@ -236,11 +259,11 @@ export default function Detail({
           role="tabpanel"
           aria-labelledby={"tab-" + tab}
         >
-          {hidden ? (
+          {hidden && !history ? (
             <p className="history-message">页面隐藏，历史请求已暂停。</p>
-          ) : loading ? (
+          ) : loading && !history ? (
             <p className="history-message">正在读取水面的痕迹…</p>
-          ) : error ? (
+          ) : error && !history ? (
             <div className="history-message" role="alert">
               <p>{error}</p>
               <button onClick={() => setAttempt((v) => v + 1)}>重试 ↻</button>
@@ -319,6 +342,7 @@ export default function Detail({
           ) : (
             <p className="history-message">这个时间范围内还没有延迟记录。</p>
           )}
+          {error && history && <p role="status">刷新失败，正在显示上次记录。</p>}
           {!loading && !error && history && (
             <p className="history-footnote">
               空白处表示没有观测数据。
@@ -329,9 +353,5 @@ export default function Detail({
           )}
         </div>
       </section>
-      <p className="detail-end" data-pond-avoid>
-        · 观测至此，水面如常 ·
-      </p>
-    </div>
   );
-}
+});

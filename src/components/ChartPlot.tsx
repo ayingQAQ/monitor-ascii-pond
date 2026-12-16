@@ -7,6 +7,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { useState } from "react";
 import type { ChartProps } from "./Chart";
 
 const time = (ts: number) =>
@@ -22,6 +23,9 @@ const dateTime = (ts: unknown) =>
     minute: "2-digit",
   });
 export default function ChartPlot({ rows, series, format }: ChartProps) {
+  const [hovered, setHovered] = useState<string | null>(null);
+  const points = rows as { ts: number }[];
+  const multiDay = points.length > 1 && points[points.length - 1].ts - points[0].ts >= 86400;
   return (
     <ResponsiveContainer width="100%" height="100%" minWidth={0}>
       <LineChart
@@ -38,7 +42,7 @@ export default function ChartPlot({ rows, series, format }: ChartProps) {
           dataKey="ts"
           type="number"
           domain={["dataMin", "dataMax"]}
-          tickFormatter={time}
+          tickFormatter={multiDay ? (ts) => dateTime(ts).split(" ")[0] : time}
           tickLine={false}
           axisLine={false}
           minTickGap={36}
@@ -67,11 +71,15 @@ export default function ChartPlot({ rows, series, format }: ChartProps) {
           <Line
             key={s.key}
             type="linear"
+            hide={s.muted}
+            strokeOpacity={s.dimmed || (hovered && hovered !== s.key) ? 0.18 : 1}
+            onMouseEnter={s.description ? () => setHovered(s.key) : undefined}
+            onMouseLeave={s.description ? () => setHovered(null) : undefined}
             data={s.data}
             dataKey={s.key}
             name={s.name}
             stroke={s.color}
-            strokeWidth={1.5}
+            strokeWidth={hovered === s.key ? 2.5 : 1.5}
             strokeDasharray={s.dashed ? "3 4" : undefined}
             dot={false}
             activeDot={{ r: 3 }}

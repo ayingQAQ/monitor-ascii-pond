@@ -78,6 +78,7 @@ export type History = {
   ping: PingPoint[];
   probes: Record<string, string>;
   loss: Record<string, number>;
+  hasWindowLoss?: boolean;
   step?: number;
 };
 export function parseHistory(input: unknown): History {
@@ -130,6 +131,7 @@ export function parseHistory(input: unknown): History {
         ([, v]) => typeof v === "string",
       ),
     ) as Record<string, string>,
+    hasWindowLoss: record(input.loss),
     loss: Object.fromEntries(
       Object.entries(record(input.loss) ? input.loss : {}).filter(([, v]) =>
         finite(v),
